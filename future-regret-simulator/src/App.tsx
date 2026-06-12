@@ -1,122 +1,108 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+// ============================================================
+// App – root component with custom router and nav
+// Routes: / → Home | /simulator → Simulator | /history → History
+// ============================================================
 
-function App() {
-  const [count, setCount] = useState(0)
+import { Router, Route, useRouter } from './utils/router';
+import Home from './pages/Home/Home';
+import Simulator from './pages/Simulator/Simulator';
+import History from './pages/History/History';
+import './styles/global.css';
+import './styles/components.css';
 
+/** Top navigation bar */
+function NavBar() {
+  const { route, navigate } = useRouter();
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+    <nav className="navbar" role="navigation" aria-label="Main navigation">
+      <button
+        className="navbar__brand"
+        id="nav-logo"
+        onClick={() => navigate('/')}
+        aria-current={route === '/' ? 'page' : undefined}
+      >
+        <span className="navbar__brand-icon">◈</span>
+        <span>FRS</span>
+      </button>
+
+      <div className="navbar__links">
         <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          id="nav-home"
+          className={`navbar__link ${route === '/' ? 'navbar__link--active' : ''}`}
+          onClick={() => navigate('/')}
+          aria-current={route === '/' ? 'page' : undefined}
         >
-          Count is {count}
+          Home
         </button>
-      </section>
+        <button
+          id="nav-simulator"
+          className={`navbar__link ${route === '/simulator' ? 'navbar__link--active' : ''}`}
+          onClick={() => navigate('/simulator')}
+          aria-current={route === '/simulator' ? 'page' : undefined}
+        >
+          Simulator
+        </button>
+        <button
+          id="nav-history"
+          className={`navbar__link ${route === '/history' ? 'navbar__link--active' : ''}`}
+          onClick={() => navigate('/history')}
+          aria-current={route === '/history' ? 'page' : undefined}
+        >
+          History
+        </button>
+      </div>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      <button
+        id="nav-cta"
+        className="btn btn--primary btn--sm navbar__cta"
+        onClick={() => navigate('/simulator')}
+      >
+        Simulate →
+      </button>
+    </nav>
+  );
 }
 
-export default App
+/** 404 fallback */
+function NotFound() {
+  const { navigate } = useRouter();
+  return (
+    <main className="not-found">
+      <span className="not-found__code">404</span>
+      <h1>Page not found</h1>
+      <button className="btn btn--primary" onClick={() => navigate('/')}>
+        Go Home
+      </button>
+    </main>
+  );
+}
+
+/** Route matcher wrapper */
+function Routes() {
+  const { route } = useRouter();
+  const known = ['/', '/simulator', '/history'];
+  return (
+    <>
+      <Route path="/">{<Home />}</Route>
+      <Route path="/simulator">{<Simulator />}</Route>
+      <Route path="/history">{<History />}</Route>
+      {!known.includes(route) && <NotFound />}
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <Router>
+      <div className="app-shell">
+        <NavBar />
+        <div className="app-content">
+          <Routes />
+        </div>
+        <footer className="app-footer">
+          <p>Future Regret Simulator &mdash; Explore your paths with clarity.</p>
+        </footer>
+      </div>
+    </Router>
+  );
+}

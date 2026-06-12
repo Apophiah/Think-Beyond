@@ -4,9 +4,9 @@
 // ============================================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { getSimulations, deleteSimulation, deleteAllSimulations } from '../../utils/storage';
-import FutureCard from '../../components/FutureCard/FutureCard';
-import { useRouter } from '../../utils/router';
+import { getSimulations, deleteSimulation, deleteAllSimulations } from '../../Utils/storage';
+import FutureCard from '../../Components/FutureCard/FutureCard';
+import { useRouter } from '../../Utils/router';
 import type { Simulation, FutureType } from '../../types';
 
 const HORIZON_LABEL: Record<number, string> = {

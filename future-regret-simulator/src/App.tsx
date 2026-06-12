@@ -3,10 +3,10 @@
 // Routes: / → Home | /simulator → Simulator | /history → History
 // ============================================================
 
-import { Router, Route, useRouter } from './utils/router';
-import Home from './pages/Home/Home';
-import Simulator from './pages/Simulator/Simulator';
-import History from './pages/History/History';
+import { Router, Route, useRouter } from './Utils/router';
+import Home from './Pages/Home/Home';
+import Simulator from './Pages/Simulator/Simulator';
+import History from './Pages/History/History';
 import './styles/global.css';
 import './styles/components.css';
 

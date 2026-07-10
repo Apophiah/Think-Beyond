@@ -8,17 +8,17 @@
 
 /* ── Design Tokens ────────────────────────────────────────────── */
 :root {
-  /* Core palette */
-  --bg-primary:    #0B1020;
-  --bg-card:       #141A2F;
-  --bg-card-alt:   #111827;
-  --bg-elevated:   #1a2040;
+  /* Core palette – Dark Purple */
+  --bg-primary:    #1A0F3F;
+  --bg-card:       #2D1B4E;
+  --bg-card-alt:   #251545;
+  --bg-elevated:   #3d2563;
 
-  /* Brand accent */
-  --accent:        #7C3AED;
-  --accent-light:  #9D5FFF;
-  --accent-dim:    rgba(124, 58, 237, 0.18);
-  --accent-glow:   rgba(124, 58, 237, 0.35);
+  /* Brand accent – Enhanced Purple */
+  --accent:        #A855F7;
+  --accent-light:  #D8B4FE;
+  --accent-dim:    rgba(168, 85, 247, 0.25);
+  --accent-glow:   rgba(168, 85, 247, 0.45);
 
   /* Path colours */
   --success:       #22C55E;
@@ -83,11 +83,12 @@ body::before {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(ellipse 80% 60% at 15% 10%, rgba(124, 58, 237, 0.07) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 50% at 85% 85%, rgba(139, 92, 246, 0.06) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(11, 16, 32, 0.4) 0%, transparent 80%);
+    radial-gradient(ellipse 80% 60% at 15% 10%, rgba(168, 85, 247, 0.15) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 85% 85%, rgba(124, 58, 237, 0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(26, 15, 63, 0.4) 0%, transparent 80%);
   pointer-events: none;
   z-index: 0;
+  animation: mesh-drift 20s ease-in-out infinite;
 }
 
 #root {
@@ -116,7 +117,7 @@ body::before {
   gap: 1rem;
   padding: 0 2rem;
   height: 64px;
-  background: rgba(11, 16, 32, 0.75);
+  background: rgba(26, 15, 63, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
@@ -242,19 +243,19 @@ body::before {
 }
 .orb--1 {
   width: 400px; height: 400px;
-  background: rgba(124, 58, 237, 0.12);
+  background: rgba(168, 85, 247, 0.20);
   top: -100px; left: -100px;
   animation-delay: 0s;
 }
 .orb--2 {
   width: 300px; height: 300px;
-  background: rgba(139, 92, 246, 0.1);
+  background: rgba(168, 85, 247, 0.16);
   bottom: 5%; right: -80px;
   animation-delay: -3s;
 }
 .orb--3 {
   width: 250px; height: 250px;
-  background: rgba(34, 197, 94, 0.06);
+  background: rgba(124, 58, 237, 0.14);
   top: 40%; left: 50%;
   animation-delay: -5s;
 }
@@ -264,6 +265,11 @@ body::before {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33%       { transform: translate(20px, -30px) scale(1.05); }
   66%       { transform: translate(-15px, 20px) scale(0.97); }
+}
+
+@keyframes mesh-drift {
+  0%, 100% { filter: blur(70px) hue-rotate(0deg); }
+  50%       { filter: blur(70px) hue-rotate(15deg); }
 }
 
 @keyframes spin-slow {
@@ -285,6 +291,11 @@ body::before {
   50%       { box-shadow: 0 0 20px 6px var(--accent-glow); }
 }
 
+@keyframes pulse-glow-large {
+  0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+  50%       { box-shadow: 0 0 40px 12px var(--accent-glow); }
+}
+
 @keyframes score-fill {
   from { width: 0; }
 }
@@ -292,6 +303,22 @@ body::before {
 @keyframes scroll-bounce {
   0%, 100% { transform: translateY(0); opacity: 0.8; }
   50%       { transform: translateY(8px); opacity: 0.3; }
+}
+
+@keyframes float-up {
+  0% { transform: translateY(0); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translateY(-80px); opacity: 0; }
+}
+
+@keyframes shimmer {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@keyframes grid-shift {
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.02); }
 }
 
 /* ── Not Found ───────────────────────────────────────────────── */

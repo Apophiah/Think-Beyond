@@ -1,9 +1,17 @@
 // ============================================================
-// Timeline – CSS-only vertical decision tree
-// Shows four branches, each clickable → scrolls to FutureCard
+// Timeline – CSS-only animated decision tree.
+//   Decision
+//   ├─ Success
+//   ├─ Failure
+//   ├─ Regret
+//   └─ Unexpected
+// The stem and branches "draw" in when scrolled into view.
+// Each branch is clickable → scrolls to its FutureCard.
 // ============================================================
 
 import type { Futures, FutureType } from '../../types';
+import { PATH_META, PATH_ORDER } from '../../Utils/paths';
+import { Icon, PathIcon } from '../Icons/Icons';
 
 interface TimelineProps {
   decisionTitle: string;
@@ -11,76 +19,59 @@ interface TimelineProps {
   onBranchClick: (type: FutureType) => void;
 }
 
-const BRANCHES: {
-  type: FutureType;
-  icon: string;
-  label: string;
-  className: string;
-}[] = [
-  { type: 'success',    icon: '🚀', label: 'Success',    className: 'branch--success' },
-  { type: 'failure',    icon: '⚡', label: 'Failure',    className: 'branch--failure' },
-  { type: 'regret',     icon: '🌒', label: 'Regret',     className: 'branch--regret' },
-  { type: 'unexpected', icon: '🌀', label: 'Unexpected', className: 'branch--unexpected' },
-];
-
 export default function Timeline({ decisionTitle, futures, onBranchClick }: TimelineProps) {
   const handleClick = (type: FutureType) => {
     onBranchClick(type);
-    // Scroll to the matching FutureCard
     const el = document.getElementById(`future-card-${type}`);
-    if (el) {
-      const offset = 100;
-      const top = el.getBoundingClientRect().top + window.scrollY - offset;
-      window.scrollTo({ top, behavior: 'smooth' });
-    }
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const top = el.getBoundingClientRect().top + window.scrollY - 96;
+    window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+    // Move keyboard focus to the card's first button for continuity
+    el.querySelector<HTMLButtonElement>('.future-card__front button')?.focus({ preventScroll: true });
   };
 
   return (
-    <div className="timeline" aria-label="Decision timeline">
-      {/* Root node */}
+    <div className="timeline glass" data-reveal>
       <div className="timeline__root">
         <div className="timeline__root-node">
-          <span className="timeline__root-icon">🎯</span>
+          <Icon name="target" size={28} />
         </div>
-        <p className="timeline__root-label" title={decisionTitle}>
-          {decisionTitle.length > 40
-            ? decisionTitle.slice(0, 38) + '…'
-            : decisionTitle}
-        </p>
+        <p className="timeline__root-label">{decisionTitle}</p>
       </div>
 
-      {/* Vertical stem */}
-      <div className="timeline__stem" />
+      <div className="timeline__stem" aria-hidden="true" />
 
-      {/* Branches */}
-      <div className="timeline__branches">
-        {BRANCHES.map((b) => {
-          const future = futures[b.type];
+      <ul className="timeline__branches" aria-label="Four possible futures – select one to jump to it">
+        {PATH_ORDER.map((type, i) => {
+          const future = futures[type];
           return (
-            <button
-              key={b.type}
-              id={`timeline-branch-${b.type}`}
-              className={`timeline__branch ${b.className}`}
-              onClick={() => handleClick(b.type)}
-              aria-label={`View ${b.label} path: ${future.title}`}
-            >
-              <div className="timeline__branch-connector" />
-              <div className="timeline__branch-node">
-                <span className="timeline__branch-icon">{b.icon}</span>
-              </div>
-              <div className="timeline__branch-content">
-                <span className="timeline__branch-type">{b.label}</span>
-                <span className="timeline__branch-title">{future.title}</span>
-                <span className="timeline__branch-emotion">{future.emotion}</span>
-              </div>
-              <div className="timeline__branch-score">
-                <span>{future.score}</span>
-                <span className="timeline__score-label">/ 100</span>
-              </div>
-            </button>
+            <li key={type} className={`timeline__item tone--${type}`} style={{ '--i': i } as React.CSSProperties}>
+              <span className="timeline__connector" aria-hidden="true" />
+              <button
+                type="button"
+                id={`timeline-branch-${type}`}
+                className="timeline__branch"
+                onClick={() => handleClick(type)}
+              >
+                <span className="timeline__branch-node">
+                  <PathIcon type={type} size={20} />
+                </span>
+                <span className="timeline__branch-content">
+                  <span className="timeline__branch-type">{PATH_META[type].short}</span>
+                  <span className="timeline__branch-title">{future.title}</span>
+                  <span className="timeline__branch-emotion">{future.emotion}</span>
+                </span>
+                <span className="timeline__branch-score">
+                  <span className="sr-only">Score </span>
+                  {future.score}
+                  <small aria-hidden="true">/100</small>
+                </span>
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }

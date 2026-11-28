@@ -1,14 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='28'>◈</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Future Regret Simulator – Explore Your Possible Futures</title>
     <meta name="description" content="Simulate four possible futures for your biggest decisions — Success, Failure, Regret, and the Unexpected. Reflect. Choose wisely." />
-    <!-- Preconnect for Google Fonts performance -->
+    <meta name="theme-color" content="#0B1020" />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:title" content="Future Regret Simulator" />
+    <meta property="og:description" content="Explore possible futures before making major decisions." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    />
+    <script>
+      // Apply the saved (or system) theme before first paint to avoid a flash
+      (function () {
+        try {
+          var t = localStorage.getItem('frs-theme');
+          if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          }
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

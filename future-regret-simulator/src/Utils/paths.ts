@@ -15,6 +15,7 @@ export const PATH_META: Record<FutureType, { label: string; short: string; blurb
 
 export const HORIZON_LABEL: Record<number, string> = {
   1: '1 Year',
+  3: '3 Years',
   5: '5 Years',
   10: '10 Years',
 };

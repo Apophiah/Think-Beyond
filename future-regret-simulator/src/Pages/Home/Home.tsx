@@ -9,15 +9,15 @@ import { PATH_META, PATH_ORDER } from '../../Utils/paths';
 import { getSimulations } from '../../Utils/storage';
 
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'sparkles', title: 'Scenario generation', text: '64 story templates shaped by your risk, confidence and resources.' },
-  { icon: 'chart', title: 'Outcome scoring', text: 'Every future gets a 0–100 score so you can compare paths at a glance.' },
+  { icon: 'sparkles', title: 'Personal AI futures', text: 'Describe your real situation and AI writes four futures about you, with milestones along the way.' },
+  { icon: 'chart', title: 'Insights & next steps', text: 'See what matters most, practical next steps and warning signs, plus a 0–100 score for each path.' },
   { icon: 'mail', title: 'Future-self letters', text: 'Pick the future you would choose and receive a letter from that you.' },
-  { icon: 'lock', title: 'Private & local', text: 'No account, no server. Your simulations never leave this browser.' },
+  { icon: 'lock', title: 'No account needed', text: 'Saved simulations stay in your browser. Download or print any result. Works offline too.' },
 ];
 
 const STEPS = [
-  { title: 'Describe the decision', text: 'Give it a title, some context and a time horizon of 1, 5 or 10 years.' },
-  { title: 'Explore four futures', text: 'Success, failure, regret and the unexpected — each with a story and a score.' },
+  { title: 'Describe your situation', text: 'A decision you face, or simply where you are now, plus a time horizon of 1–10 years.' },
+  { title: 'Explore four futures', text: 'Success, failure, regret and the unexpected, each with a story, milestones and a score.' },
   { title: 'Reflect & save', text: 'Name what scares you, what feels real and what you would choose.' },
 ];
 
@@ -82,7 +82,7 @@ export default function Home() {
             Future Regret <span className="gradient-text">Simulator</span>
           </h1>
           <p className="hero__subtitle hero__in" style={{ '--d': 2 } as React.CSSProperties}>
-            Explore possible futures before making major decisions. Four paths. One choice. Infinite clarity.
+            Explore possible futures before making major decisions, or just ask where you could be in five years. Four paths, written for you.
           </p>
           <div className="hero__actions hero__in" style={{ '--d': 3 } as React.CSSProperties}>
             <Link id="start-simulation-btn" to="/simulator" className="btn btn--primary btn--xl">
@@ -99,12 +99,12 @@ export default function Home() {
               <dd>4</dd>
             </div>
             <div>
-              <dt>Story templates</dt>
-              <dd>64</dd>
+              <dt>Time to results</dt>
+              <dd>~30s</dd>
             </div>
             <div>
               <dt>Time horizons</dt>
-              <dd>3</dd>
+              <dd>4</dd>
             </div>
           </dl>
         </div>

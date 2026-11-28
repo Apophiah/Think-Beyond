@@ -3,5 +3,5 @@
   "installCommand": "npm install --prefix future-regret-simulator",
   "buildCommand": "npm run build --prefix future-regret-simulator",
   "outputDirectory": "future-regret-simulator/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }

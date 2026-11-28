@@ -10,6 +10,8 @@ import { generateFutureLetter } from '../../Utils/futureGenerator';
 import { PATH_META, PATH_ORDER, formatDate, horizonLabel } from '../../Utils/paths';
 import FutureCard from '../../Components/FutureCard/FutureCard';
 import FutureLetter from '../../Components/FutureLetter/FutureLetter';
+import InsightsPanel from '../../Components/InsightsPanel/InsightsPanel';
+import { downloadText, simulationToMarkdown, slugify } from '../../Utils/exportText';
 import { Icon, PathIcon } from '../../Components/Icons/Icons';
 import type { FutureType, Simulation } from '../../types';
 
@@ -81,10 +83,15 @@ function SimulationDialog({
 
         <div className="modal__body">
           <section className="modal-section">
-            <h3 className="modal-section__heading">Decision</h3>
-            <p className="modal-section__text">{sim.decision.description}</p>
+            <h3 className="modal-section__heading">{sim.decision.mode === 'life' ? 'Situation' : 'Decision'}</h3>
+            {sim.decision.description && <p className="modal-section__text">{sim.decision.description}</p>}
+            {sim.decision.situation && <p className="modal-section__text">{sim.decision.situation}</p>}
             <div className="tag-list">
+              <span className={`source-badge source-badge--${sim.source ?? 'offline'}`}>
+                {sim.source === 'ai' ? 'Personalised by AI' : 'Built-in story engine'}
+              </span>
               <span className="tag">{horizonLabel(sim.decision.horizon)}</span>
+              {sim.decision.age && <span className="tag">Age {sim.decision.age}</span>}
               <span className="tag">Risk {sim.decision.riskTolerance}/10</span>
               <span className="tag">Confidence {sim.decision.confidence}/10</span>
               <span className="tag">Resources {sim.decision.resources}/10</span>
@@ -99,6 +106,12 @@ function SimulationDialog({
               ))}
             </div>
           </section>
+
+          {sim.insights && (
+            <section className="modal-section">
+              <InsightsPanel insights={sim.insights} />
+            </section>
+          )}
 
           <section className="modal-section">
             <h3 className="modal-section__heading">Reflection</h3>
@@ -130,7 +143,7 @@ function SimulationDialog({
 
           {chosen && (
             <section className="modal-section">
-              <FutureLetter letter={generateFutureLetter(sim.decision, chosen)} chosen={chosen} />
+              <FutureLetter letter={sim.letter || generateFutureLetter(sim.decision, chosen)} chosen={chosen} />
             </section>
           )}
         </div>
@@ -143,6 +156,13 @@ function SimulationDialog({
             onClick={() => onDelete(sim.id)}
           >
             <Icon name="trash" size={16} /> Delete simulation
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm modal__download"
+            onClick={() => downloadText(`future-${slugify(sim.decision.title)}.md`, simulationToMarkdown(sim))}
+          >
+            <Icon name="download" size={16} /> Download
           </button>
           <button id="close-modal-footer-btn" type="button" className="btn btn--ghost btn--sm" onClick={() => ref.current?.close()}>
             Close
@@ -235,6 +255,11 @@ export default function History() {
             <li key={sim.id} className="history-card glass" data-reveal style={{ '--d': i % 6 } as React.CSSProperties}>
               <div className="history-card__body">
                 <div className="tag-list">
+                  {sim.source === 'ai' && (
+                    <span className="source-badge source-badge--ai">
+                      <Icon name="sparkles" size={12} /> AI
+                    </span>
+                  )}
                   <span className="tag">{horizonLabel(sim.decision.horizon)}</span>
                   <span className="tag">Risk {sim.decision.riskTolerance}/10</span>
                   <span className="tag">Confidence {sim.decision.confidence}/10</span>
@@ -243,7 +268,9 @@ export default function History() {
                 <p className="history-card__date">
                   <Icon name="clock" size={14} /> {formatDate(sim.createdAt, true)}
                 </p>
-                {sim.decision.description && <p className="history-card__desc">{sim.decision.description}</p>}
+                {(sim.decision.situation || sim.decision.description) && (
+                  <p className="history-card__desc">{sim.decision.situation || sim.decision.description}</p>
+                )}
 
                 {/* Mini score bars */}
                 <div className="history-card__scores" aria-label="Outcome scores">

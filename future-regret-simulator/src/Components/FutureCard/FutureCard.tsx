@@ -92,6 +92,16 @@ export default function FutureCard({ future, type, index = 0, highlighted = fals
             <h3 className="future-card__title future-card__title--sm">{future.title}</h3>
           </div>
           <p className="future-card__story">{future.story}</p>
+          {future.milestones && future.milestones.length > 0 && (
+            <ol className="milestones" aria-label="Along the way">
+              {future.milestones.map((m, i) => (
+                <li key={i}>
+                  <span className="milestones__when">{m.when}</span>
+                  <span className="milestones__event">{m.event}</span>
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="future-card__score">
             <div className="future-card__score-label">
               <span>Outcome score</span>

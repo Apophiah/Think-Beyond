@@ -95,3 +95,17 @@ export function updateReflection(id: string, reflection: Reflection): void {
     console.error('Failed to update reflection:', err);
   }
 }
+
+/** Merge changes (e.g. reflection + letter) into a saved simulation */
+export function updateSimulation(id: string, patch: Partial<Omit<Simulation, 'id'>>): void {
+  try {
+    const simulations = getSimulations();
+    const idx = simulations.findIndex((s) => s.id === id);
+    if (idx !== -1) {
+      simulations[idx] = { ...simulations[idx], ...patch };
+      write(simulations);
+    }
+  } catch (err) {
+    console.error('Failed to update simulation:', err);
+  }
+}

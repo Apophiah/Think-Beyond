@@ -9,7 +9,8 @@ import type { FutureType } from '../../types';
 export type IconName =
   | 'rocket' | 'bolt' | 'moon' | 'spiral' | 'target' | 'sun' | 'mail' | 'trash'
   | 'eye' | 'arrow-right' | 'arrow-left' | 'plus' | 'clock' | 'sparkles' | 'lock'
-  | 'chart' | 'check' | 'edit' | 'x' | 'home' | 'flip' | 'bookmark' | 'compass';
+  | 'chart' | 'check' | 'edit' | 'x' | 'home' | 'flip' | 'bookmark' | 'compass'
+  | 'download' | 'printer';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   rocket: (
@@ -87,6 +88,14 @@ const PATHS: Record<IconName, React.ReactNode> = {
   home: <path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5" />,
   flip: <path className="i-flip" d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" />,
   bookmark: <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />,
+  download: <path className="i-arrow-down" d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
+  printer: (
+    <>
+      <path d="M7 9V3.5h10V9" />
+      <rect x="3.5" y="9" width="17" height="8" rx="2" />
+      <path d="M7 14h10v6.5H7z" />
+    </>
+  ),
   compass: (
     <>
       <circle cx="12" cy="12" r="9" />

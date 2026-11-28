@@ -1,37 +1,193 @@
 // ============================================================
 // History Page – loads all saved simulations from localStorage
-// Supports: view (modal), delete, delete all
+// Supports: view (modal dialog), delete, delete all
 // ============================================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getSimulations, deleteSimulation, deleteAllSimulations } from '../../Utils/storage';
+import { generateFutureLetter } from '../../Utils/futureGenerator';
+import { PATH_META, PATH_ORDER, formatDate, horizonLabel } from '../../Utils/paths';
 import FutureCard from '../../Components/FutureCard/FutureCard';
-import { useRouter } from '../../Utils/router';
-import type { Simulation, FutureType } from '../../types';
+import FutureLetter from '../../Components/FutureLetter/FutureLetter';
+import InsightsPanel from '../../Components/InsightsPanel/InsightsPanel';
+import { downloadText, simulationToMarkdown, slugify } from '../../Utils/exportText';
+import { Icon, PathIcon } from '../../Components/Icons/Icons';
+import type { FutureType, Simulation } from '../../types';
 
-const HORIZON_LABEL: Record<number, string> = {
-  1: '1 Year',
-  5: '5 Years',
-  10: '10 Years',
-};
+const isPath = (v: string): v is FutureType => PATH_ORDER.includes(v as FutureType);
 
-export default function History() {
-  const { navigate } = useRouter();
-  const [simulations, setSimulations] = useState<Simulation[]>([]);
-  const [viewing, setViewing] = useState<Simulation | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
+/** Small pill showing which path the user picked for a reflection question */
+function PathPill({ value }: { value: string }) {
+  if (!isPath(value)) return null;
+  return (
+    <span className={`path-pill tone--${value}`}>
+      <PathIcon type={value} size={14} /> {PATH_META[value].short}
+    </span>
+  );
+}
 
-  // Load simulations on mount
-  const load = useCallback(() => {
-    setSimulations(getSimulations());
+/** Full-detail modal built on the native <dialog> (focus trap + Escape for free) */
+function SimulationDialog({
+  sim,
+  onClose,
+  onDelete,
+}: {
+  sim: Simulation;
+  onClose: () => void;
+  onDelete: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    document.body.classList.add('modal-open');
+    return () => document.body.classList.remove('modal-open');
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const r = sim.reflection;
+  const chosen = isPath(r.chosen) ? r.chosen : null;
+
+  return (
+    <dialog
+      ref={ref}
+      className="modal"
+      aria-labelledby="modal-title"
+      onClose={onClose}
+      onClick={(e) => {
+        // Click on the backdrop (outside the panel) closes the dialog
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+    >
+      <div className="modal__panel">
+        <header className="modal__header">
+          <div>
+            <p className="eyebrow">Simulated {formatDate(sim.createdAt)}</p>
+            <h2 className="modal__title" id="modal-title">
+              “{sim.decision.title}”
+            </h2>
+          </div>
+          <button
+            id="close-modal-btn"
+            type="button"
+            className="icon-btn"
+            onClick={() => ref.current?.close()}
+            aria-label="Close details"
+            autoFocus
+          >
+            <Icon name="x" size={20} />
+          </button>
+        </header>
+
+        <div className="modal__body">
+          <section className="modal-section">
+            <h3 className="modal-section__heading">{sim.decision.mode === 'life' ? 'Situation' : 'Decision'}</h3>
+            {sim.decision.description && <p className="modal-section__text">{sim.decision.description}</p>}
+            {sim.decision.situation && <p className="modal-section__text">{sim.decision.situation}</p>}
+            <div className="tag-list">
+              <span className={`source-badge source-badge--${sim.source ?? 'offline'}`}>
+                {sim.source === 'ai' ? 'Personalised by AI' : 'Built-in story engine'}
+              </span>
+              <span className="tag">{horizonLabel(sim.decision.horizon)}</span>
+              {sim.decision.age && <span className="tag">Age {sim.decision.age}</span>}
+              <span className="tag">Risk {sim.decision.riskTolerance}/10</span>
+              <span className="tag">Confidence {sim.decision.confidence}/10</span>
+              <span className="tag">Resources {sim.decision.resources}/10</span>
+            </div>
+          </section>
+
+          <section className="modal-section">
+            <h3 className="modal-section__heading">Four futures</h3>
+            <div className="future-cards-grid future-cards-grid--compact">
+              {PATH_ORDER.map((type, i) => (
+                <FutureCard key={type} future={sim.futures[type]} type={type} index={i} />
+              ))}
+            </div>
+          </section>
+
+          {sim.insights && (
+            <section className="modal-section">
+              <InsightsPanel insights={sim.insights} />
+            </section>
+          )}
+
+          <section className="modal-section">
+            <h3 className="modal-section__heading">Reflection</h3>
+            {r.scariest || r.realistic || r.chosen ? (
+              <dl className="reflection-summary">
+                <div className="reflection-item">
+                  <dt>Scariest path</dt>
+                  <dd><PathPill value={r.scariest} /></dd>
+                </div>
+                <div className="reflection-item">
+                  <dt>Most realistic</dt>
+                  <dd><PathPill value={r.realistic} /></dd>
+                </div>
+                <div className="reflection-item">
+                  <dt>Would choose</dt>
+                  <dd><PathPill value={r.chosen} /></dd>
+                </div>
+                {r.notes && (
+                  <div className="reflection-item reflection-item--notes">
+                    <dt>Notes</dt>
+                    <dd>{r.notes}</dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <p className="modal-section__text muted">No reflection was saved for this simulation.</p>
+            )}
+          </section>
+
+          {chosen && (
+            <section className="modal-section">
+              <FutureLetter letter={sim.letter || generateFutureLetter(sim.decision, chosen)} chosen={chosen} />
+            </section>
+          )}
+        </div>
+
+        <footer className="modal__footer">
+          <button
+            id={`delete-modal-sim-${sim.id}`}
+            type="button"
+            className="btn btn--danger btn--sm"
+            onClick={() => onDelete(sim.id)}
+          >
+            <Icon name="trash" size={16} /> Delete simulation
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm modal__download"
+            onClick={() => downloadText(`future-${slugify(sim.decision.title)}.md`, simulationToMarkdown(sim))}
+          >
+            <Icon name="download" size={16} /> Download
+          </button>
+          <button id="close-modal-footer-btn" type="button" className="btn btn--ghost btn--sm" onClick={() => ref.current?.close()}>
+            Close
+          </button>
+        </footer>
+      </div>
+    </dialog>
+  );
+}
+
+export default function History() {
+  // Lazy initial read – no effect needed
+  const [simulations, setSimulations] = useState<Simulation[]>(getSimulations);
+  const [viewing, setViewing] = useState<Simulation | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [status, setStatus] = useState('');
 
   const handleDelete = (id: string) => {
+    const title = simulations.find((s) => s.id === id)?.decision.title;
     deleteSimulation(id);
     if (viewing?.id === id) setViewing(null);
-    load();
+    setConfirmId(null);
+    setSimulations(getSimulations());
+    setStatus(`Deleted “${title ?? 'simulation'}”.`);
   };
 
   const handleDeleteAll = () => {
@@ -39,269 +195,139 @@ export default function History() {
     setSimulations([]);
     setViewing(null);
     setConfirmAll(false);
+    setStatus('All simulations deleted.');
   };
 
-  // ── Empty state ───────────────────────────────────────────
-  if (simulations.length === 0) {
-    return (
-      <main className="history-page">
-        <div className="page-header">
-          <button
-            id="back-home-history-btn"
-            className="btn btn--ghost btn--sm"
-            onClick={() => navigate('/')}
-          >
-            ← Back
-          </button>
-          <h1 className="page-title">Simulation History</h1>
-        </div>
-        <div className="empty-state">
-          <span className="empty-state__icon">🌌</span>
-          <h2>No simulations yet</h2>
-          <p>Run your first simulation to start exploring possible futures.</p>
-          <button
-            id="go-simulate-btn"
-            className="btn btn--primary btn--lg"
-            onClick={() => navigate('/simulator')}
-          >
-            Start Simulation →
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  // ── Simulation list ───────────────────────────────────────
   return (
-    <main className="history-page">
-      {/* Header */}
-      <div className="page-header">
-        <button
-          id="back-home-history-btn"
-          className="btn btn--ghost btn--sm"
-          onClick={() => navigate('/')}
-        >
-          ← Back
-        </button>
+    <main className="history-page container" id="main">
+      <div className="page-header page-header--row">
         <div>
-          <h1 className="page-title">Simulation History</h1>
+          <p className="eyebrow">Saved in this browser</p>
+          <h1 className="page-title">Simulation history</h1>
           <p className="page-subtitle">
-            {simulations.length} simulation{simulations.length !== 1 ? 's' : ''} saved
+            {simulations.length === 0
+              ? 'Nothing here yet.'
+              : `${simulations.length} simulation${simulations.length !== 1 ? 's' : ''} saved`}
           </p>
         </div>
-        <div className="history-header-actions">
-          <button
-            id="new-sim-history-btn"
-            className="btn btn--primary btn--sm"
-            onClick={() => navigate('/simulator')}
-          >
-            + New Simulation
-          </button>
-          {!confirmAll ? (
-            <button
-              id="delete-all-btn"
-              className="btn btn--danger btn--sm"
-              onClick={() => setConfirmAll(true)}
-            >
-              Delete All
-            </button>
-          ) : (
-            <div className="confirm-strip">
-              <span>Are you sure?</span>
-              <button
-                id="confirm-delete-all-btn"
-                className="btn btn--danger btn--sm"
-                onClick={handleDeleteAll}
-              >
-                Yes, Delete All
+        {simulations.length > 0 && (
+          <div className="history-header-actions">
+            <Link id="new-sim-history-btn" to="/simulator" className="btn btn--primary btn--sm">
+              <Icon name="plus" size={16} /> New simulation
+            </Link>
+            {!confirmAll ? (
+              <button id="delete-all-btn" type="button" className="btn btn--danger btn--sm" onClick={() => setConfirmAll(true)}>
+                <Icon name="trash" size={16} /> Delete all
               </button>
-              <button
-                id="cancel-delete-all-btn"
-                className="btn btn--ghost btn--sm"
-                onClick={() => setConfirmAll(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Card grid */}
-      <div className="history-grid">
-        {simulations.map((sim) => (
-          <div key={sim.id} className="history-card">
-            <div className="history-card__body">
-              <div className="history-card__meta">
-                <span className="tag">{HORIZON_LABEL[sim.decision.horizon] ?? `${sim.decision.horizon}yr`}</span>
-                <span className="tag">Risk {sim.decision.riskTolerance}/10</span>
-                <span className="tag">Confidence {sim.decision.confidence}/10</span>
+            ) : (
+              <div className="confirm-strip" role="group" aria-label="Confirm delete all">
+                <span>Delete all {simulations.length}?</span>
+                <button id="confirm-delete-all-btn" type="button" className="btn btn--danger btn--sm" onClick={handleDeleteAll}>
+                  Yes, delete all
+                </button>
+                <button id="cancel-delete-all-btn" type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmAll(false)}>
+                  Cancel
+                </button>
               </div>
-              <h3 className="history-card__title">"{sim.decision.title}"</h3>
-              <p className="history-card__date">
-                {new Date(sim.createdAt).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </p>
-              {sim.decision.description && (
-                <p className="history-card__desc">
-                  {sim.decision.description.length > 100
-                    ? sim.decision.description.slice(0, 98) + '…'
-                    : sim.decision.description}
-                </p>
-              )}
-
-              {/* Outcome score mini bar */}
-              <div className="history-card__scores">
-                {(['success', 'failure', 'regret', 'unexpected'] as FutureType[]).map((t) => (
-                  <div key={t} className={`history-score history-score--${t}`}>
-                    <span className="history-score__label">{t.slice(0, 4)}</span>
-                    <span className="history-score__value">{sim.futures[t].score}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="history-card__actions">
-              <button
-                id={`view-sim-${sim.id}`}
-                className="btn btn--primary btn--sm"
-                onClick={() => setViewing(sim)}
-              >
-                View
-              </button>
-              <button
-                id={`delete-sim-${sim.id}`}
-                className="btn btn--danger btn--sm"
-                onClick={() => handleDelete(sim.id)}
-              >
-                Delete
-              </button>
-            </div>
+            )}
           </div>
-        ))}
+        )}
       </div>
 
-      {/* Detail Modal */}
-      {viewing && (
-        <div
-          className="modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Simulation details"
-          onClick={(e) => { if (e.target === e.currentTarget) setViewing(null); }}
-        >
-          <div className="modal">
-            <div className="modal__header">
-              <div>
-                <h2 className="modal__title">"{viewing.decision.title}"</h2>
-                <p className="modal__date">
-                  Simulated on{' '}
-                  {new Date(viewing.createdAt).toLocaleDateString('en-US', {
-                    year: 'numeric', month: 'long', day: 'numeric',
-                  })}
-                </p>
-              </div>
-              <button
-                id="close-modal-btn"
-                className="btn btn--ghost btn--sm modal__close"
-                onClick={() => setViewing(null)}
-              >
-                ✕
-              </button>
-            </div>
+      <p className="sr-only" role="status">
+        {status}
+      </p>
 
-            <div className="modal__body">
-              {/* Decision details */}
-              <div className="modal-section">
-                <h3 className="modal-section__heading">Decision</h3>
-                <p className="modal-section__text">{viewing.decision.description}</p>
-                <div className="decision-summary__tags" style={{ marginTop: '0.75rem' }}>
-                  <span className="tag">{HORIZON_LABEL[viewing.decision.horizon]}</span>
-                  <span className="tag">Risk {viewing.decision.riskTolerance}/10</span>
-                  <span className="tag">Confidence {viewing.decision.confidence}/10</span>
-                  <span className="tag">Resources {viewing.decision.resources}/10</span>
-                </div>
-              </div>
-
-              {/* Futures */}
-              <div className="modal-section">
-                <h3 className="modal-section__heading">Four Futures</h3>
-                <div className="future-cards-grid">
-                  {(['success', 'failure', 'regret', 'unexpected'] as FutureType[]).map(
-                    (type) => (
-                      <FutureCard
-                        key={type}
-                        future={viewing.futures[type]}
-                        type={type}
-                      />
-                    )
+      {simulations.length === 0 ? (
+        <div className="empty-state glass" data-reveal>
+          <span className="empty-state__icon">
+            <Icon name="compass" size={44} />
+          </span>
+          <h2>No simulations yet</h2>
+          <p>Run your first simulation to start exploring possible futures.</p>
+          <Link id="go-simulate-btn" to="/simulator" className="btn btn--primary btn--lg">
+            Start simulation <Icon name="arrow-right" size={18} />
+          </Link>
+        </div>
+      ) : (
+        <ul className="history-grid">
+          {simulations.map((sim, i) => (
+            <li key={sim.id} className="history-card glass" data-reveal style={{ '--d': i % 6 } as React.CSSProperties}>
+              <div className="history-card__body">
+                <div className="tag-list">
+                  {sim.source === 'ai' && (
+                    <span className="source-badge source-badge--ai">
+                      <Icon name="sparkles" size={12} /> AI
+                    </span>
                   )}
+                  <span className="tag">{horizonLabel(sim.decision.horizon)}</span>
+                  <span className="tag">Risk {sim.decision.riskTolerance}/10</span>
+                  <span className="tag">Confidence {sim.decision.confidence}/10</span>
                 </div>
+                <h2 className="history-card__title">“{sim.decision.title}”</h2>
+                <p className="history-card__date">
+                  <Icon name="clock" size={14} /> {formatDate(sim.createdAt, true)}
+                </p>
+                {(sim.decision.situation || sim.decision.description) && (
+                  <p className="history-card__desc">{sim.decision.situation || sim.decision.description}</p>
+                )}
+
+                {/* Mini score bars */}
+                <div className="history-card__scores" aria-label="Outcome scores">
+                  {PATH_ORDER.map((t) => (
+                    <div key={t} className={`history-score tone--${t}`}>
+                      <span className="history-score__label">
+                        <PathIcon type={t} size={13} /> {PATH_META[t].short}
+                      </span>
+                      <span className="history-score__bar" aria-hidden="true">
+                        <span style={{ width: `${sim.futures[t].score}%` }} />
+                      </span>
+                      <span className="history-score__value">{sim.futures[t].score}</span>
+                    </div>
+                  ))}
+                </div>
+                {isPath(sim.reflection.chosen) && (
+                  <p className="history-card__chosen">
+                    Would choose <PathPill value={sim.reflection.chosen} />
+                  </p>
+                )}
               </div>
 
-              {/* Reflection */}
-              {(viewing.reflection.scariest || viewing.reflection.chosen) && (
-                <div className="modal-section">
-                  <h3 className="modal-section__heading">Reflection</h3>
-                  <div className="reflection-summary">
-                    {viewing.reflection.scariest && (
-                      <div className="reflection-item">
-                        <span className="reflection-item__q">Scariest path:</span>
-                        <span className={`reflection-item__a path-pill--${viewing.reflection.scariest}`}>
-                          {viewing.reflection.scariest}
-                        </span>
-                      </div>
-                    )}
-                    {viewing.reflection.realistic && (
-                      <div className="reflection-item">
-                        <span className="reflection-item__q">Most realistic:</span>
-                        <span className={`reflection-item__a path-pill--${viewing.reflection.realistic}`}>
-                          {viewing.reflection.realistic}
-                        </span>
-                      </div>
-                    )}
-                    {viewing.reflection.chosen && (
-                      <div className="reflection-item">
-                        <span className="reflection-item__q">Would choose:</span>
-                        <span className={`reflection-item__a path-pill--${viewing.reflection.chosen}`}>
-                          {viewing.reflection.chosen}
-                        </span>
-                      </div>
-                    )}
-                    {viewing.reflection.notes && (
-                      <div className="reflection-notes">
-                        <span className="reflection-item__q">Notes:</span>
-                        <p>{viewing.reflection.notes}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+              <div className="history-card__actions">
+                {confirmId === sim.id ? (
+                  <>
+                    <span className="history-card__confirm">Delete this?</span>
+                    <button type="button" className="btn btn--danger btn--sm" onClick={() => handleDelete(sim.id)}>
+                      Yes, delete
+                    </button>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmId(null)}>
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button id={`view-sim-${sim.id}`} type="button" className="btn btn--primary btn--sm" onClick={() => setViewing(sim)}>
+                      <Icon name="eye" size={16} /> View
+                    </button>
+                    <button
+                      id={`delete-sim-${sim.id}`}
+                      type="button"
+                      className="btn btn--ghost btn--sm btn--danger-ghost"
+                      onClick={() => setConfirmId(sim.id)}
+                      aria-label={`Delete “${sim.decision.title}”`}
+                    >
+                      <Icon name="trash" size={16} /> Delete
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
 
-            <div className="modal__footer">
-              <button
-                id={`delete-modal-sim-${viewing.id}`}
-                className="btn btn--danger btn--sm"
-                onClick={() => handleDelete(viewing.id)}
-              >
-                Delete Simulation
-              </button>
-              <button
-                id="close-modal-footer-btn"
-                className="btn btn--ghost btn--sm"
-                onClick={() => setViewing(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+      {viewing && (
+        <SimulationDialog key={viewing.id} sim={viewing} onClose={() => setViewing(null)} onDelete={handleDelete} />
       )}
     </main>
   );

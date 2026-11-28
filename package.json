@@ -1,5 +1,12 @@
 {
-  "dependencies": {
-    "react-router-dom": "^7.17.0"
+  "name": "think-beyond",
+  "private": true,
+  "description": "Future Regret Simulator – the app lives in future-regret-simulator/",
+  "scripts": {
+    "install:app": "npm install --prefix future-regret-simulator",
+    "dev": "npm run dev --prefix future-regret-simulator",
+    "build": "npm run build --prefix future-regret-simulator",
+    "lint": "npm run lint --prefix future-regret-simulator",
+    "preview": "npm run preview --prefix future-regret-simulator"
   }
 }

@@ -3,7 +3,7 @@
 // 15+ templates per type, score-modulated by decision params
 // ============================================================
 
-import type { Decision, Future, Futures } from '../types';
+import type { Decision, Future, Futures, Insights } from '../types';
 
 // ─── Helpers ───────────────────────────────────────────────
 
@@ -503,4 +503,54 @@ export function generateFutureLetter(
   };
 
   return letters[chosen] ?? letters['unexpected'];
+}
+
+// ─── Offline insights (used when AI is unavailable) ───────
+
+/**
+ * Rule-based takeaways from the three sliders, so offline results
+ * still come with something practical to act on.
+ */
+export function buildLocalInsights(decision: Decision): Insights {
+  const { riskTolerance: r, confidence: c, resources: res, horizon } = decision;
+  const years = `${horizon} ${horizon === 1 ? 'year' : 'years'}`;
+  const keyFactors: string[] = [];
+  const nextSteps: string[] = [];
+  const warningSigns: string[] = [];
+
+  if (res <= 4) {
+    keyFactors.push('Your resources are limited, so running out of money or time is the biggest risk.');
+    nextSteps.push('Work out how many months you can keep going and set a clear checkpoint before you reach it.');
+    warningSigns.push('Spending your safety net faster than planned.');
+  } else {
+    keyFactors.push('You have a reasonable cushion of resources, which buys time to learn and adjust.');
+    nextSteps.push('Decide in advance how much of your resources you are willing to put in.');
+  }
+  if (c <= 4) {
+    keyFactors.push('Low confidence can slow you down. Small early wins will matter.');
+    nextSteps.push('Pick one small, low-risk step you can finish this week to test the idea.');
+    warningSigns.push('Putting off starting because you are waiting to feel ready.');
+  } else if (c >= 8) {
+    keyFactors.push('Your confidence is high, which helps you act but can hide blind spots.');
+    nextSteps.push('Ask someone you trust to list three ways this could go wrong.');
+    warningSigns.push('Ignoring honest feedback because it doesn’t fit the plan.');
+  } else {
+    keyFactors.push('Your confidence is moderate, which is a healthy place to start from.');
+  }
+  if (r >= 7) {
+    keyFactors.push('You are comfortable with risk, so outcomes may swing further in both directions.');
+    warningSigns.push('Taking on bigger risks than your resources can absorb.');
+  } else if (r <= 3) {
+    keyFactors.push('You prefer safety, so the regret path is the one most worth thinking about.');
+    warningSigns.push('Staying in a situation only because it feels familiar.');
+  }
+  nextSteps.push(`Write down what “success” would look like ${years} from now, then review it every three months.`);
+  nextSteps.push('Talk to someone who has already made a similar choice.');
+
+  return {
+    summary: `Over ${years}, your results will depend most on how carefully you use your resources and how quickly you learn from early setbacks. These pointers come from your slider settings; switch on AI for advice based on your own words.`,
+    keyFactors: keyFactors.slice(0, 4),
+    nextSteps: nextSteps.slice(0, 4),
+    warningSigns: warningSigns.slice(0, 4),
+  };
 }

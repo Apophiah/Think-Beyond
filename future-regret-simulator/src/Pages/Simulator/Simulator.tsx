@@ -1,208 +1,371 @@
 // ============================================================
-// Simulator Page – two-step workflow:
-//   Step 1: DecisionForm
-//   Step 2: Timeline + FutureCards + ReflectionForm + Letter
-// Imports: src/styles/simulator.css
+// Simulator Page – three phases:
+//   form    → DecisionForm
+//   loading → AI writes personalised futures (falls back offline)
+//   results → Timeline + FutureCards + Insights + Reflection + Letter
 // ============================================================
 
-import { useState, useRef } from 'react';
-import { useRouter } from '../../Utils/router';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import DecisionForm from '../../Components/DecisionForm/DecisionForm';
 import FutureCard from '../../Components/FutureCard/FutureCard';
 import Timeline from '../../Components/Timeline/Timeline';
 import ReflectionForm from '../../Components/ReflectionForm/ReflectionForm';
-import { generateFutures, generateFutureLetter } from '../../Utils/futureGenerator';
-import { saveSimulation } from '../../Utils/storage';
-import type { Decision, Futures, Reflection, FutureType, Simulation } from '../../types';
-import '../../styles/simulator.css';
+import FutureLetter from '../../Components/FutureLetter/FutureLetter';
+import InsightsPanel from '../../Components/InsightsPanel/InsightsPanel';
+import LoadingFutures from '../../Components/LoadingFutures/LoadingFutures';
+import { Icon } from '../../Components/Icons/Icons';
+import { generateFutures, generateFutureLetter, buildLocalInsights } from '../../Utils/futureGenerator';
+import { generateFuturesAI, generateLetterAI, fallbackReason } from '../../Utils/aiClient';
+import { saveSimulation, updateSimulation } from '../../Utils/storage';
+import { PATH_ORDER, horizonLabel } from '../../Utils/paths';
+import { downloadText, simulationToMarkdown, slugify } from '../../Utils/exportText';
+import type {
+  Decision,
+  Futures,
+  FutureSource,
+  FutureType,
+  Insights,
+  Reflection,
+  Simulation,
+} from '../../types';
 
-type Step = 'form' | 'results';
+type Phase = 'form' | 'loading' | 'results';
+const EMPTY_REFLECTION: Reflection = { scariest: '', realistic: '', chosen: '', notes: '' };
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
 
 export default function Simulator() {
-  const { navigate } = useRouter();
-  const [step, setStep] = useState<Step>('form');
+  const [phase, setPhase] = useState<Phase>('form');
   const [decision, setDecision] = useState<Decision | null>(null);
   const [futures, setFutures] = useState<Futures | null>(null);
+  const [insights, setInsights] = useState<Insights | null>(null);
+  const [source, setSource] = useState<FutureSource>('offline');
+  const [notice, setNotice] = useState('');
   const [reflection, setReflection] = useState<Reflection | null>(null);
-  const [letter, setLetter] = useState<string>('');
-  const [saved, setSaved] = useState(false);
-  const resultsRef = useRef<HTMLDivElement>(null);
+  const [letter, setLetter] = useState('');
+  const [letterLoading, setLetterLoading] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState(false);
+  const [highlight, setHighlight] = useState<FutureType | null>(null);
+  const [createdAt, setCreatedAt] = useState(() => new Date().toISOString());
+  // Bumped on each generation so cards & reflection remount with fresh state
+  const [runId, setRunId] = useState(0);
+  const requestRef = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
-  // Step 1 → 2: generate futures
-  const handleDecisionSubmit = (d: Decision) => {
-    const generated = generateFutures(d);
+  // Clear the timeline highlight after the pulse animation
+  useEffect(() => {
+    if (!highlight) return;
+    const t = setTimeout(() => setHighlight(null), 1600);
+    return () => clearTimeout(t);
+  }, [highlight]);
+
+  // Move focus to the results heading so screen-reader users hear the new step
+  useEffect(() => {
+    if (phase === 'results') headingRef.current?.focus({ preventScroll: true });
+  }, [phase, runId]);
+
+  /** Ask the AI for personalised futures; fall back to the offline engine on any failure */
+  const generate = async (d: Decision) => {
+    const request = ++requestRef.current;
     setDecision(d);
-    setFutures(generated);
-    setStep('results');
-    setTimeout(() => {
-      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 120);
-  };
+    setReflection(null);
+    setLetter('');
+    setSavedId(null);
+    setSaveError(false);
+    setNotice('');
+    setPhase('loading');
+    scrollToTop();
 
-  // Reflection saved → generate letter
-  const handleReflectionSave = (r: Reflection) => {
-    setReflection(r);
-    if (decision) {
-      setLetter(generateFutureLetter(decision, r.chosen));
+    let result: { futures: Futures; insights: Insights; source: FutureSource; notice: string };
+    try {
+      const ai = await generateFuturesAI(d);
+      result = { ...ai, source: 'ai', notice: '' };
+    } catch (err) {
+      result = {
+        futures: generateFutures(d),
+        insights: buildLocalInsights(d),
+        source: 'offline',
+        notice: fallbackReason(err),
+      };
     }
+    if (request !== requestRef.current) return; // cancelled or superseded
+
+    setFutures(result.futures);
+    setInsights(result.insights);
+    setSource(result.source);
+    setNotice(result.notice);
+    setCreatedAt(new Date().toISOString());
+    setRunId((n) => n + 1);
+    setPhase('results');
+    scrollToTop();
   };
 
-  // Persist to localStorage
-  const handleSaveSimulation = () => {
+  const cancelLoading = () => {
+    requestRef.current++;
+    setPhase(futures ? 'results' : 'form');
+  };
+
+  // Reflection saved → write the letter from the chosen future
+  const handleReflectionSave = async (r: Reflection) => {
     if (!decision || !futures) return;
-    const simulation: Simulation = {
-      id: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
-      decision,
-      futures,
-      reflection: reflection ?? { scariest: '', realistic: '', chosen: '', notes: '' },
-    };
-    saveSimulation(simulation);
-    setSaved(true);
+    setReflection(r);
+    const chosen = r.chosen as FutureType;
+    let text: string;
+    if (source === 'ai') {
+      setLetterLoading(true);
+      setLetter('');
+      try {
+        text = await generateLetterAI(decision, chosen, futures[chosen], r.notes);
+      } catch {
+        text = generateFutureLetter(decision, chosen);
+      } finally {
+        setLetterLoading(false);
+      }
+    } else {
+      text = generateFutureLetter(decision, chosen);
+    }
+    setLetter(text);
+    if (savedId) updateSimulation(savedId, { reflection: r, letter: text });
+    requestAnimationFrame(() =>
+      document
+        .querySelector('.future-letter')
+        ?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }),
+    );
+  };
+
+  /** The current results as a Simulation object (for saving / exporting) */
+  const currentSimulation = (id = savedId ?? 'unsaved'): Simulation | null =>
+    decision && futures
+      ? {
+          id,
+          createdAt,
+          decision,
+          futures,
+          reflection: reflection ?? EMPTY_REFLECTION,
+          source,
+          insights: insights ?? undefined,
+          letter: letter || undefined,
+        }
+      : null;
+
+  const handleSaveSimulation = () => {
+    if (savedId) return;
+    const sim = currentSimulation(`sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+    if (!sim) return;
+    if (saveSimulation(sim)) setSavedId(sim.id);
+    else setSaveError(true);
+  };
+
+  const handleDownload = () => {
+    const sim = currentSimulation();
+    if (sim) downloadText(`future-${slugify(sim.decision.title)}.md`, simulationToMarkdown(sim));
   };
 
   const resetAll = () => {
-    setStep('form');
-    setSaved(false);
-    setLetter('');
-    setReflection(null);
+    requestRef.current++;
     setDecision(null);
     setFutures(null);
+    setInsights(null);
+    setReflection(null);
+    setLetter('');
+    setSavedId(null);
+    setSaveError(false);
+    setNotice('');
+    setPhase('form');
+    setRunId((n) => n + 1);
+    scrollToTop();
   };
 
-  // ── Step 1: Form ──────────────────────────────────────────
-  if (step === 'form') {
+  // ── Loading ───────────────────────────────────────────────
+  if (phase === 'loading' && decision) {
     return (
-      <main className="simulator-page">
+      <main className="simulator-page container" id="main" key="loading">
         <div className="page-header">
-          <button id="back-home-btn" className="btn btn--ghost btn--sm" onClick={() => navigate('/')}>
-            ← Back
+          <p className="eyebrow">Simulating</p>
+          <h1 className="page-title">Looking ahead…</h1>
+        </div>
+        <LoadingFutures title={decision.title} />
+        <div className="loading-actions">
+          <button id="cancel-loading-btn" type="button" className="btn btn--ghost btn--sm" onClick={cancelLoading}>
+            <Icon name="x" size={16} /> Cancel
           </button>
-          <div>
-            <h1 className="page-title">New Simulation</h1>
-            <p className="page-subtitle">
-              Describe your decision and we'll generate four possible futures.
-            </p>
-          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ── Form ──────────────────────────────────────────────────
+  if (phase === 'form' || !decision || !futures) {
+    return (
+      <main className="simulator-page container" id="main" key="form">
+        <div className="page-header">
+          <p className="eyebrow">Step 1 of 2</p>
+          <h1 className="page-title">{decision ? 'Edit your simulation' : 'New simulation'}</h1>
+          <p className="page-subtitle">
+            Describe a decision, or simply where you are in life, and see four ways the next few years could go.
+          </p>
         </div>
 
         <div className="simulator-layout">
-          <div className="simulator-form-wrapper">
-            <DecisionForm onSubmit={handleDecisionSubmit} />
-          </div>
+          <DecisionForm key={runId} initial={decision} onSubmit={generate} />
 
           <aside className="simulator-sidebar">
-            <div className="info-card">
-              <h3>How it works</h3>
+            <div className="info-card glass">
+              <h2 className="info-card__title">How it works</h2>
               <ol className="info-list">
-                <li>Describe your decision honestly</li>
-                <li>Adjust the context sliders</li>
-                <li>We generate 4 future paths</li>
-                <li>Reflect on what surfaces</li>
-                <li>Save your simulation</li>
+                <li>Describe your decision or situation</li>
+                <li>Pick a time horizon and set the sliders</li>
+                <li>AI writes 4 futures just for you</li>
+                <li>Read the insights and reflect</li>
+                <li>Get a letter from your future self</li>
               </ol>
             </div>
             <div className="info-card info-card--accent">
-              <span className="info-card__icon">💡</span>
-              <p>The more specific your description, the more resonant your futures will be.</p>
+              <Icon name="sparkles" size={22} />
+              <p>
+                Mention real details like your studies, job, money, family and goals. The AI uses them to make each
+                future specific to you.
+              </p>
             </div>
+            {futures && (
+              <button type="button" className="btn btn--ghost btn--full" onClick={() => setPhase('results')}>
+                <Icon name="arrow-left" size={18} /> Back to current results
+              </button>
+            )}
           </aside>
         </div>
       </main>
     );
   }
 
-  // ── Step 2: Results ───────────────────────────────────────
+  // ── Results ───────────────────────────────────────────────
+  const chosen = reflection?.chosen as FutureType | undefined;
+  const years = `${decision.horizon} ${decision.horizon === 1 ? 'year' : 'years'}`;
+
   return (
-    <main className="simulator-page" ref={resultsRef}>
-      <div className="page-header">
-        <button
-          id="back-form-btn"
-          className="btn btn--ghost btn--sm"
-          onClick={() => { setStep('form'); setSaved(false); setLetter(''); setReflection(null); }}
-        >
-          ← Edit Decision
-        </button>
+    <main className="simulator-page container" id="main" key="results">
+      <div className="page-header page-header--row">
         <div>
-          <h1 className="page-title">Your Four Futures</h1>
-          <p className="page-subtitle">
-            Each path is a plausible version of your next {decision?.horizon}{' '}
-            {decision?.horizon === 1 ? 'year' : 'years'}.
-          </p>
+          <p className="eyebrow">Step 2 of 2</p>
+          <h1 className="page-title" tabIndex={-1} ref={headingRef}>
+            Your four futures
+          </h1>
+          <p className="page-subtitle">Each path is a plausible version of your next {years}.</p>
+        </div>
+        <div className="page-header__actions">
+          <button id="back-form-btn" type="button" className="btn btn--ghost btn--sm" onClick={() => setPhase('form')}>
+            <Icon name="edit" size={16} /> Edit
+          </button>
+          <button id="regenerate-btn" type="button" className="btn btn--ghost btn--sm" onClick={() => generate(decision)}>
+            <Icon name="flip" size={16} /> Regenerate
+          </button>
         </div>
       </div>
 
       {/* Decision summary */}
-      {decision && (
-        <div className="decision-summary">
-          <span className="decision-summary__label">Simulating:</span>
-          <span className="decision-summary__title">"{decision.title}"</span>
-          <div className="decision-summary__tags">
-            <span className="tag">{decision.horizon}yr horizon</span>
-            <span className="tag">Risk {decision.riskTolerance}/10</span>
-            <span className="tag">Confidence {decision.confidence}/10</span>
-            <span className="tag">Resources {decision.resources}/10</span>
-          </div>
+      <div className="decision-summary glass" data-reveal>
+        <span className={`source-badge source-badge--${source}`}>
+          <Icon name={source === 'ai' ? 'sparkles' : 'compass'} size={14} />
+          {source === 'ai' ? 'Personalised by AI' : 'Built-in story engine'}
+        </span>
+        <span className="decision-summary__title">“{decision.title}”</span>
+        <div className="tag-list">
+          <span className="tag">{horizonLabel(decision.horizon)}</span>
+          {decision.age && <span className="tag">Age {decision.age}</span>}
+          <span className="tag">Risk {decision.riskTolerance}/10</span>
+          <span className="tag">Confidence {decision.confidence}/10</span>
+          <span className="tag">Resources {decision.resources}/10</span>
+        </div>
+        {decision.situation && <p className="decision-summary__situation">{decision.situation}</p>}
+      </div>
+
+      {notice && (
+        <div className="notice" role="status">
+          <Icon name="compass" size={18} />
+          <p>{notice}</p>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => generate(decision)}>
+            Try AI again
+          </button>
         </div>
       )}
 
-      {/* Timeline */}
-      {futures && decision && (
-        <section className="results-section">
-          <Timeline decisionTitle={decision.title} futures={futures} onBranchClick={() => {}} />
-        </section>
-      )}
-
-      {/* Four FutureCards */}
-      {futures && (
-        <section className="results-section">
-          <h2 className="section-heading">Explore Each Path</h2>
-          <div className="future-cards-grid">
-            {(['success', 'failure', 'regret', 'unexpected'] as FutureType[]).map((type) => (
-              <FutureCard key={type} future={futures[type]} type={type} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Reflection */}
-      <section className="results-section">
-        <ReflectionForm initial={reflection ?? {}} onSave={handleReflectionSave} />
+      <section className="results-section" aria-label="Decision timeline">
+        <Timeline decisionTitle={decision.title} futures={futures} onBranchClick={setHighlight} />
       </section>
 
-      {/* Letter from Future Self */}
-      {letter && (
+      <section className="results-section" aria-labelledby="paths-heading" key={`cards-${runId}`}>
+        <h2 className="section-heading" id="paths-heading">
+          Explore each path
+        </h2>
+        <p className="section-hint">
+          Flip a card to read the full story{source === 'ai' ? ' and what happens along the way' : ''}.
+        </p>
+        <div className="future-cards-grid">
+          {PATH_ORDER.map((type, i) => (
+            <FutureCard key={type} future={futures[type]} type={type} index={i} highlighted={highlight === type} />
+          ))}
+        </div>
+      </section>
+
+      {insights && (
+        <section className="results-section" key={`insights-${runId}`}>
+          <InsightsPanel insights={insights} />
+        </section>
+      )}
+
+      <section className="results-section">
+        <ReflectionForm key={`reflect-${runId}`} initial={reflection ?? {}} onSave={handleReflectionSave} />
+      </section>
+
+      {letterLoading && (
         <section className="results-section">
-          <div className="future-letter">
-            <div className="future-letter__header">
-              <span className="future-letter__icon">✉️</span>
-              <h2 className="future-letter__title">A Letter From Your Future Self</h2>
-            </div>
-            <pre className="future-letter__body">{letter}</pre>
+          <div className="letter-loading glass" role="status">
+            <Icon name="mail" size={22} />
+            <p>Your future self is writing to you…</p>
           </div>
         </section>
       )}
 
-      {/* Actions */}
-      <section className="results-section results-actions">
+      {letter && chosen && !letterLoading && (
+        <section className="results-section">
+          <FutureLetter letter={letter} chosen={chosen} />
+        </section>
+      )}
+
+      <section className="results-section results-actions" aria-label="Simulation actions">
         <button
           id="save-simulation-btn"
-          className={`btn btn--primary btn--lg ${saved ? 'btn--success' : ''}`}
+          type="button"
+          className={`btn btn--primary btn--lg ${savedId ? 'btn--success' : ''}`}
           onClick={handleSaveSimulation}
-          disabled={saved}
+          disabled={!!savedId}
         >
-          {saved ? '✓ Simulation Saved' : 'Save Simulation'}
+          <Icon name={savedId ? 'check' : 'bookmark'} size={20} />
+          {savedId ? 'Simulation saved' : 'Save simulation'}
         </button>
-        <button
-          id="view-history-btn-sim"
-          className="btn btn--ghost btn--lg"
-          onClick={() => navigate('/history')}
-        >
-          View History
+        <button id="download-btn" type="button" className="btn btn--ghost btn--lg" onClick={handleDownload}>
+          <Icon name="download" size={20} /> Download
         </button>
-        <button id="new-simulation-btn" className="btn btn--outline btn--lg" onClick={resetAll}>
-          + Start New Simulation
+        <button id="print-btn" type="button" className="btn btn--ghost btn--lg" onClick={() => window.print()}>
+          <Icon name="printer" size={20} /> Print / PDF
         </button>
+        <Link id="view-history-btn-sim" to="/history" className="btn btn--ghost btn--lg">
+          <Icon name="clock" size={20} /> History
+        </Link>
+        <button id="new-simulation-btn" type="button" className="btn btn--outline btn--lg" onClick={resetAll}>
+          <Icon name="plus" size={20} /> New simulation
+        </button>
+        <p className="results-actions__status" role="status">
+          {saveError
+            ? 'Could not save — your browser storage may be full or disabled.'
+            : savedId
+              ? reflection
+                ? 'Saved to this browser. Later reflection changes are saved automatically.'
+                : 'Saved to this browser. Reflect above and it will be added to this simulation.'
+              : ''}
+        </p>
       </section>
     </main>
   );
